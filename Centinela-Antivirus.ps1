@@ -374,6 +374,26 @@ $btnCheckDev.Add_Click({
         Write-Log "$([char]9989) [Plataforma Localhost Jace] Puertos de desarrollo seguros y sin accesos externos no autorizados." "#34D399"
     }
 
+    # 7. Escudo de Apps JACE (NOMAD, BodyChisp y Asistente Chispa)
+    $jaceAuditor = Join-Path $AppDataDir "Auditar-Apps-Jace.ps1"
+    if (Test-Path $jaceAuditor) {
+        Write-Log "=== ESCUDO DE APPS JACE (NOMAD, BODYCHISP Y ASISTENTE CHISPA) ===" "#38BDF8"
+        $auditOut = & $jaceAuditor 2>&1
+        foreach ($line in $auditOut) {
+            $txt = "$line"
+            if ($txt -match '\[ALERTA|\[RIESGO') {
+                $risks++
+                Write-Log "  $txt" "#F87171"
+            } elseif ($txt -match '\[MEJORA|\[AVISO') {
+                Write-Log "  $txt" "#FBBF24"
+            } elseif ($txt -match '\[OK\]') {
+                Write-Log "  $txt" "#34D399"
+            } elseif ($txt.Trim() -ne '') {
+                Write-Log "  $txt" "#93C5FD"
+            }
+        }
+    }
+
     if ($risks -eq 0) {
         Write-Log "$([char]9989) RESULTADO: Tu computadora, el sistema y todas tus plataformas est$([char]225)n fuera de peligro." "#34D399"
     }

@@ -227,6 +227,31 @@ if (Test-Path $hostsPath) {
     $script:hostsHash = (Get-FileHash -Path $hostsPath -Algorithm SHA256 -ErrorAction SilentlyContinue).Hash
 }
 
+# Escudo de Apps JACE: Hashes base de NOMAD, BodyChisp y Asistente Chispa
+$script:jaceAppsRoot = Join-Path $env:USERPROFILE ".gemini\antigravity\scratch"
+$script:jaceWatchFiles = @(
+    @{ App = "Asistente Chispa"; Path = (Join-Path $script:jaceAppsRoot "jace-asistente-vip\server.js") },
+    @{ App = "Asistente Chispa"; Path = (Join-Path $script:jaceAppsRoot "jace-asistente-vip\data\chispa_billing.json") },
+    @{ App = "Asistente Chispa (WhatsApp Auth)"; Path = (Join-Path $script:jaceAppsRoot "jace-asistente-vip\.wa_auth\creds.json") },
+    @{ App = "BodyChisp"; Path = (Join-Path $script:jaceAppsRoot "bodychisp\server.mjs") },
+    @{ App = "BodyChisp"; Path = (Join-Path $script:jaceAppsRoot "bodychisp\index.html") },
+    @{ App = "NOMAD"; Path = (Join-Path $script:jaceAppsRoot "chisparo-world\server.js") },
+    @{ App = "NOMAD"; Path = (Join-Path $script:jaceAppsRoot "chisparo-world\index.html") }
+)
+$script:jaceFileHashes = @{}
+foreach ($wf in $script:jaceWatchFiles) {
+    if (Test-Path $wf.Path) {
+        $h = (Get-FileHash -Path $wf.Path -Algorithm SHA256 -ErrorAction SilentlyContinue).Hash
+        if ($h) { $script:jaceFileHashes[$wf.Path] = $h }
+    }
+}
+$script:jaceAppDirs = @(
+    @{ App = "NOMAD"; Path = (Join-Path $script:jaceAppsRoot "chisparo-world") },
+    @{ App = "BodyChisp"; Path = (Join-Path $script:jaceAppsRoot "bodychisp") },
+    @{ App = "Asistente Chispa"; Path = (Join-Path $script:jaceAppsRoot "jace-asistente-vip") }
+)
+$script:alertedAppIntrusions = @{}
+
 # ==============================================================================
 # TEMPORIZADOR DE VIGILANCIA CONTINUA (CADA 12 SEGUNDOS)
 # ==============================================================================
@@ -323,6 +348,46 @@ $timer.Add_Tick({
                             -Detail "El programa '$($procObj.Name)' ejecut$([char]225)ndose desde '$exePath' abri$([char]243) una conexi$([char]243)n hacia la IP externa $($c.RemoteAddress):$($c.RemotePort)." `
                             -Recommendation "Verifica en Chispippen Antivirus si reconoces este programa. Los virus que roban sesiones suelen ejecutarse desde carpetas temporales." `
                             -Severity "MEDIA"
+                    }
+                }
+            }
+        }
+
+        # 4. ESCUDO DE APPS JACE (NOMAD, BODYCHISP Y ASISTENTE CHISPA)
+        foreach ($wf in $script:jaceWatchFiles) {
+            if (Test-Path $wf.Path) {
+                $currHash = (Get-FileHash -Path $wf.Path -Algorithm SHA256 -ErrorAction SilentlyContinue).Hash
+                if ($currHash -and $script:jaceFileHashes.ContainsKey($wf.Path) -and ($currHash -ne $script:jaceFileHashes[$wf.Path])) {
+                    $script:jaceFileHashes[$wf.Path] = $currHash
+                    $fileName = Split-Path $wf.Path -Leaf
+                    Show-ChispippenAlert `
+                        -Category "ESCUDO DE APPS JACE ($($wf.App))" `
+                        -Title "$([char]9888)$([char]65039) Cambio Detectado en Archivo Cr$([char]237)tico de $($wf.App)" `
+                        -Detail "El archivo '$fileName' en $($wf.Path) acaba de ser modificado." `
+                        -Recommendation "Si t$([char]250) o Antigravity hicieron este cambio, puedes ignorar este aviso. Si NO estabas editando esta app, revisa de inmediato en Chispippen Antivirus." `
+                        -Severity "MEDIA"
+                } elseif ($currHash -and (-not $script:jaceFileHashes.ContainsKey($wf.Path))) {
+                    $script:jaceFileHashes[$wf.Path] = $currHash
+                }
+            }
+        }
+
+        foreach ($ad in $script:jaceAppDirs) {
+            if (Test-Path $ad.Path) {
+                $suspAppFiles = Get-ChildItem -Path $ad.Path -File -ErrorAction SilentlyContinue |
+                    Where-Object {
+                        ($_.Extension -match '^\.(exe|scr|hta|com|pem)$') -and
+                        ($_.Name -notmatch '^(cloudflared\.exe)$')
+                    }
+                foreach ($sf in $suspAppFiles) {
+                    if (-not $script:alertedAppIntrusions.ContainsKey($sf.FullName)) {
+                        $script:alertedAppIntrusions[$sf.FullName] = $true
+                        Show-ChispippenAlert `
+                            -Category "ESCUDO DE APPS JACE ($($ad.App))" `
+                            -Title "$([char]::ConvertFromUtf32(128680)) Archivo Peligroso o Llave Expuesta en $($ad.App)" `
+                            -Detail "Se detect$([char]243) el archivo '$($sf.Name)' dentro de la carpeta de tu app $($ad.App) ($($sf.FullName))." `
+                            -Recommendation "Verifica este archivo de inmediato. No dejes ejecutables sospechosos ni llaves privadas (.pem) dentro de carpetas de tus apps." `
+                            -Severity "ALTA"
                     }
                 }
             }
