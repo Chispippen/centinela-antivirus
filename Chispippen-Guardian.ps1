@@ -354,18 +354,26 @@ $timer.Add_Tick({
         }
 
         # 4. ESCUDO DE APPS JACE (NOMAD, BODYCHISP Y ASISTENTE CHISPA)
+        # Si Antigravity esta abierto, el usuario esta editando sus apps -> solo registrar en log sin molestar con ventanas
+        $antigravityOpen = [bool](Get-Process -Name "Antigravity","agy","Code" -ErrorAction SilentlyContinue)
+
         foreach ($wf in $script:jaceWatchFiles) {
+            if ($wf.Path -match 'creds\.json$') { continue }
             if (Test-Path $wf.Path) {
                 $currHash = (Get-FileHash -Path $wf.Path -Algorithm SHA256 -ErrorAction SilentlyContinue).Hash
                 if ($currHash -and $script:jaceFileHashes.ContainsKey($wf.Path) -and ($currHash -ne $script:jaceFileHashes[$wf.Path])) {
                     $script:jaceFileHashes[$wf.Path] = $currHash
                     $fileName = Split-Path $wf.Path -Leaf
-                    Show-ChispippenAlert `
-                        -Category "ESCUDO DE APPS JACE ($($wf.App))" `
-                        -Title "$([char]9888)$([char]65039) Cambio Detectado en Archivo Cr$([char]237)tico de $($wf.App)" `
-                        -Detail "El archivo '$fileName' en $($wf.Path) acaba de ser modificado." `
-                        -Recommendation "Si t$([char]250) o Antigravity hicieron este cambio, puedes ignorar este aviso. Si NO estabas editando esta app, revisa de inmediato en Chispippen Antivirus." `
-                        -Severity "MEDIA"
+                    if ($antigravityOpen) {
+                        Write-AlertLog "ESCUDO DE APPS JACE (Edicion en Antigravity)" "Cambio normal en $fileName ($($wf.App))" "Registrado silenciosamente mientras trabajas en Antigravity."
+                    } else {
+                        Show-ChispippenAlert `
+                            -Category "ESCUDO DE APPS JACE ($($wf.App))" `
+                            -Title "$([char]9888)$([char]65039) Cambio Inesperado en Archivo Cr$([char]237)tico de $($wf.App)" `
+                            -Detail "El archivo '$fileName' en $($wf.Path) fue modificado mientras Antigravity estaba cerrado." `
+                            -Recommendation "Si NO estabas editando esta app, revisa de inmediato en Chispippen Antivirus." `
+                            -Severity "MEDIA"
+                    }
                 } elseif ($currHash -and (-not $script:jaceFileHashes.ContainsKey($wf.Path))) {
                     $script:jaceFileHashes[$wf.Path] = $currHash
                 }
